@@ -938,7 +938,7 @@
         }
       }
     };
-    const wasm = retried('the game engine', 'gta4.wasm', async response => {
+    const readWasmResponse = async response => {
       const total = +(response.headers.get('X-Uncompressed-Length') || 0) ||
                     (response.headers.get('Content-Encoding') ? 0 : +(response.headers.get('Content-Length') || 0));
       const reader = response.body.getReader(), parts = [];
@@ -954,7 +954,33 @@
       let at = 0;
       for (const part of parts) { bytes.set(part, at); at += part.length; }
       return bytes;
-    });
+    };
+    // Cloudflare Pages limits each site asset to 25 MiB, so its deployment
+    // package stores the wasm as smaller pieces. Local play.py still serves
+    // the original gta4.wasm; use that automatically when no manifest exists.
+    const wasm = (async () => {
+      let manifestResponse;
+      try { manifestResponse = await fetch('gta4.wasm.parts.json', { cache: 'no-cache' }); }
+      catch (_) { manifestResponse = null; }
+      if (manifestResponse && manifestResponse.ok) {
+        const manifest = await manifestResponse.json();
+        if (!Number.isInteger(manifest.parts) || manifest.parts < 1 || manifest.parts > 16)
+          throw new Error('Invalid gta4.wasm parts manifest');
+        const chunks = await Promise.all(Array.from({ length: manifest.parts }, (_, i) =>
+          retried('game engine part ' + (i + 1), 'gta4.wasm.part' + String(i).padStart(3, '0'),
+            response => response.arrayBuffer())));
+        const total = chunks.reduce((sum, part) => sum + part.byteLength, 0);
+        const bytes = new Uint8Array(total);
+        let offset = 0;
+        for (const part of chunks) {
+          bytes.set(new Uint8Array(part), offset);
+          offset += part.byteLength;
+          Loading.download(offset, total);
+        }
+        return bytes;
+      }
+      return retried('the game engine', 'gta4.wasm', readWasmResponse);
+    })();
     Module.locateFile = path => new URL(path, location.href).href;
     Module.instantiateWasm = (imports, done) => {
       wasm.then(bytes => { Loading.compiling(); return WebAssembly.instantiate(bytes, imports); })

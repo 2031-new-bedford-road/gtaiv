@@ -453,9 +453,19 @@
   // the frame from shared memory every animation frame.
   async function startScreen() {
     if (!navigator.gpu) { line('web screen: this browser has no WebGPU', true); return; }
-    const adapter = await navigator.gpu.requestAdapter();
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!adapter) throw new Error('WebGPU could not return a GPU adapter.');
     const device = await adapter.requestDevice(Scene3D.deviceDescriptor(adapter));
+    device.lost.then(info => line('WebGPU device lost: ' + (info.reason || 'unknown') +
+      (info.message ? ' · ' + info.message : ''), true));
     Scene3D.init(device);
+    let reportedSceneErrors = 0;
+    setInterval(() => {
+      const errors = window.scene3dErrors || [];
+      while (reportedSceneErrors < errors.length && reportedSceneErrors < 20) {
+        line('scene3d diagnostic: ' + errors[reportedSceneErrors++], true);
+      }
+    }, 1000);
     WebUi.init(device, navigator.gpu.getPreferredCanvasFormat());
     const screen = document.getElementById('screen');
     const context = screen.getContext('webgpu');
@@ -834,7 +844,7 @@
       // (done with this frame's data: the game may publish the next one -
       // WebFrame::consumed, after front_target)
       finally { if (sequence >= 0) Atomics.store(new Uint32Array(wasmMemory.buffer, Number(Module._rex_web_frame()) + 76, 1), 0, sequence); }
-    }, 4);
+    }, lowMemoryDevice ? 16 : 4);
   }
 </script>
 <script>
@@ -862,7 +872,7 @@
       const game = typeof Module !== 'undefined' && Module._rex_web_present_count ? Module._rex_web_present_count() : 0;
       const stats = window.scene3dStats || {};
       box.textContent = `FPS ${Math.round((shown - lastShown) / seconds)}  game ${Math.round((game - lastGame) / seconds)}  ` +
-                        `${stats.drawn || 0} draws`;
+                        `${stats.drawn || 0} draws · shader ${stats.missingShaders || 0} · pipeline ${stats.pipelineFailures || 0} · GPU ${stats.gpuErrors || 0}`;
       lastShown = shown; lastGame = game; lastAt = now;
     }, 500);
   })();

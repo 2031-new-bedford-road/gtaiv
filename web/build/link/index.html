@@ -832,6 +832,9 @@
     const file = input.files && input.files[0];
     selectedGameFiles[kind] = file || null;
     label.textContent = file ? file.name + ' · ' + formatFileSize(file.size) : 'No file selected';
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage({ type: 'GTA4_FILES_CHANGED' });
+    }
     const mismatches = [];
     if (selectedGameFiles.iso && selectedGameFiles.iso.size !== 7835492352) mismatches.push('Disc image');
     if (selectedGameFiles.tu8 && selectedGameFiles.tu8.size !== 3715072) mismatches.push('Title Update 8');

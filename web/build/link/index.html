@@ -60,6 +60,31 @@
   #loading.failed .track { display: none; }
   #loading button { pointer-events: auto; font-family: inherit; }
 
+
+  /* First-run launcher. The large user files are read in small ranges by sw.js;
+     they are never copied to the hosting provider or sent to a server. */
+  #setup { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+           overflow: auto; box-sizing: border-box; padding: 24px;
+           background: radial-gradient(ellipse at 50% 20%, #29251d 0%, #111 48%, #050505 100%); }
+  #setup[hidden] { display: none; }
+  .setup-card { width: min(100%, 620px); box-sizing: border-box; padding: clamp(22px, 5vw, 42px);
+                background: rgba(12,12,12,.94); border: 1px solid #51452d; border-radius: 12px;
+                box-shadow: 0 24px 80px #000b; }
+  .setup-kicker { color: #d9a63b; font-size: 11px; font-weight: 800; letter-spacing: .24em; }
+  .setup-card h1 { margin: 7px 0 8px; color: #f1eee7; font-size: clamp(36px, 8vw, 54px); letter-spacing: -.045em; }
+  .setup-card p { color: #aaa; line-height: 1.55; margin: 0 0 22px; }
+  .file-choice { display: block; margin: 12px 0; padding: 16px; border: 1px solid #49443a;
+                border-radius: 8px; background: #191816; cursor: pointer; }
+  .file-choice:hover { border-color: #d9a63b; }
+  .file-choice span { display: block; color: #d9a63b; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .file-choice strong { display: block; margin-top: 7px; color: #eee; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .file-choice input { display: block; width: 100%; margin-top: 10px; color: #aaa; font: inherit; }
+  #setup-status { min-height: 2.8em; margin: 16px 0; color: #bdb7aa; font-size: 13px; overflow-wrap: anywhere; }
+  #launch-button { width: 100%; padding: 14px 18px; border-color: #d9a63b; background: #b27b1e; color: #080808; font-size: 15px; }
+  #launch-button:disabled { opacity: .45; cursor: not-allowed; }
+  .setup-foot { margin-top: 14px; color: #777; font-size: 12px; text-align: center; }
+  .setup-foot a { color: #d9a63b; }
+
   /* The buttons: top right, shown while the mouse moves (and always while loading). */
   #bar { position: fixed; top: 10px; right: 10px; display: flex; gap: 6px; z-index: 3; transition: opacity 0.3s; }
   #bar.idle { opacity: 0; pointer-events: none; }
@@ -106,6 +131,28 @@
   <button id="log-button" type="button">Log</button>
   <button id="fullscreen-button" type="button">Fullscreen</button>
 </div>
+
+<div id="setup" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+  <main class="setup-card">
+    <div class="setup-kicker">LIBERTY CITY · WEB EDITION</div>
+    <h1 id="setup-title">GTA IV</h1>
+    <p>Select your own Xbox 360 game disc image and Title Update 8. The files stay on your device; this page reads only the parts the game needs and does not upload them to Cloudflare.</p>
+    <label class="file-choice">
+      <span>01 / Game disc image</span>
+      <strong id="iso-name">No ISO selected</strong>
+      <input id="iso-file" type="file" accept=".iso,application/octet-stream">
+    </label>
+    <label class="file-choice">
+      <span>02 / Title Update 8</span>
+      <strong id="tu-name">No Title Update selected</strong>
+      <input id="tu-file" type="file" accept=".0000000000205,.bin,application/octet-stream">
+    </label>
+    <p id="setup-status" role="status">Choose both files to enable the game. Keep this tab open while playing.</p>
+    <button id="launch-button" type="button" disabled>Start GTA IV</button>
+    <div class="setup-foot"><a href="check.html">Check browser compatibility</a> · Requires HTTPS, cross-origin isolation, WebGPU, and about 8 GB of free browser storage for the installed game.</div>
+  </main>
+</div>
+
 <div id="debug" hidden>
   <span id="status">loading…</span>
   <div id="thumbs"></div>
@@ -771,6 +818,99 @@
 <script src="scene3d.js"></script>
 <script src="webui.js"></script>
 <script>
+
+  // The selected File objects remain in this page. sw.js asks this page for
+  // small byte ranges, so the ISO is not copied into browser storage or uploaded.
+  const selectedGameFiles = { iso: null, tu8: null };
+  const setupStatus = document.getElementById('setup-status');
+  const launchButton = document.getElementById('launch-button');
+  const formatFileSize = bytes => bytes >= 1073741824
+    ? (bytes / 1073741824).toFixed(2) + ' GB'
+    : (bytes / 1048576).toFixed(1) + ' MB';
+
+  function updateFileChoice(kind, input, label, expectedSize, displayName) {
+    const file = input.files && input.files[0];
+    selectedGameFiles[kind] = file || null;
+    label.textContent = file ? file.name + ' · ' + formatFileSize(file.size) : 'No file selected';
+    if (file && file.size !== expectedSize) {
+      setupStatus.textContent = displayName + ' size is different from the expected USA release size. It may still be the wrong edition or an incomplete file.';
+    } else if (selectedGameFiles.iso && selectedGameFiles.tu8) {
+      setupStatus.textContent = 'Both files selected. They will be read locally by your browser and will not be sent to the website.';
+    } else {
+      setupStatus.textContent = 'Choose both files to enable the game. Keep this tab open while playing.';
+    }
+    launchButton.disabled = !(selectedGameFiles.iso && selectedGameFiles.tu8);
+  }
+
+  document.getElementById('iso-file').addEventListener('change', e =>
+    updateFileChoice('iso', e.currentTarget, document.getElementById('iso-name'), 7835492352, 'Disc image'));
+  document.getElementById('tu-file').addEventListener('change', e =>
+    updateFileChoice('tu8', e.currentTarget, document.getElementById('tu-name'), 3715072, 'Title Update 8'));
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', async event => {
+      const data = event.data || {};
+      if (data.type !== 'GTA4_FILE_READ' || !event.ports || !event.ports[0]) return;
+      const port = event.ports[0];
+      try {
+        const file = selectedGameFiles[data.file];
+        if (!file) throw new Error('Select the game files again before playing.');
+        let buffer = null;
+        if (Number.isFinite(data.start) && Number.isFinite(data.end)) {
+          const start = Math.max(0, Math.min(file.size, data.start));
+          const end = Math.max(start, Math.min(file.size, data.end + 1));
+          buffer = await file.slice(start, end).arrayBuffer();
+        }
+        const reply = { ok: true, size: file.size, buffer: buffer };
+        if (buffer) port.postMessage(reply, [buffer]);
+        else port.postMessage(reply);
+      } catch (error) {
+        port.postMessage({ ok: false, error: error && error.message ? error.message : String(error) });
+      }
+    });
+  }
+
+  async function waitForServiceWorkerControl() {
+    if (!('serviceWorker' in navigator)) throw new Error('This browser does not support service workers.');
+    const scope = new URL('./', location.href).pathname;
+    await navigator.serviceWorker.register(new URL('sw.js', location.href), { scope: scope });
+    await navigator.serviceWorker.ready;
+    if (navigator.serviceWorker.controller) return;
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        navigator.serviceWorker.removeEventListener('controllerchange', changed);
+        reject(new Error('The local file bridge did not start. Refresh the page and try again.'));
+      }, 15000);
+      function changed() {
+        if (!navigator.serviceWorker.controller) return;
+        clearTimeout(timer);
+        navigator.serviceWorker.removeEventListener('controllerchange', changed);
+        resolve();
+      }
+      navigator.serviceWorker.addEventListener('controllerchange', changed);
+      changed();
+    });
+  }
+
+  launchButton.addEventListener('click', async () => {
+    if (!selectedGameFiles.iso || !selectedGameFiles.tu8) return;
+    launchButton.disabled = true;
+    setupStatus.textContent = 'Preparing secure browser access…';
+    try {
+      if (!isSecureContext) throw new Error('Open this site over HTTPS. Cloudflare Pages provides HTTPS automatically.');
+      if (!self.crossOriginIsolated || typeof SharedArrayBuffer !== 'function')
+        throw new Error('Cross-origin isolation is missing. Make sure the Cloudflare _headers file was included in the upload.');
+      if (!navigator.gpu) throw new Error('WebGPU is not available in this browser. Try a current version of Chrome or Edge.');
+      await waitForServiceWorkerControl();
+      document.getElementById('setup').hidden = true;
+      window.launchGta4();
+    } catch (error) {
+      setupStatus.textContent = error && error.message ? error.message : String(error);
+      launchButton.disabled = false;
+    }
+  });
+
+
   // The engine, fetched by the page rather than by its own script tag, so a
   // page served over the internet shows how far the download is and survives
   // a dropped request: gta4.wasm with progress (served gzipped: about 14 MB),
@@ -778,7 +918,7 @@
   // start from that copy instead of each fetching it again, which over a slow
   // or flaky connection took seconds per thread or failed ("Pthread sent an
   // error", "waiting on run dependencies: loading-workers").
-  (() => {
+  window.launchGta4 = () => {
     const retried = async (what, url, read) => {
       for (let attempt = 1; ; attempt++) {
         try {
@@ -828,7 +968,7 @@
       .then(() => run('gameinput.js'))
       .then(() => run('demo.js'))
       .catch(e => Loading.note('ABORT: ' + (e.message || e)));
-  })();
+  };
 </script>
 </body>
 </html>

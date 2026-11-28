@@ -79,6 +79,10 @@
   .file-choice span { display: block; color: #d9a63b; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
   .file-choice strong { display: block; margin-top: 7px; color: #eee; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
   .file-choice input { display: block; width: 100%; margin-top: 10px; color: #aaa; font: inherit; }
+  .performance-choice { display: block; margin: 16px 0; padding: 16px; border: 1px solid #49443a; border-radius: 8px; background: #191816; }
+  .performance-choice span { display: block; color: #d9a63b; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  #performance-profile { display: block; width: 100%; margin-top: 9px; padding: 11px; border: 1px solid #5b5140; border-radius: 6px; background: #111; color: #eee; font: inherit; }
+  #performance-hint { display: block; margin-top: 9px; color: #aaa; font-size: 12px; line-height: 1.45; }
   #setup-status { min-height: 2.8em; margin: 16px 0; color: #bdb7aa; font-size: 13px; overflow-wrap: anywhere; }
   #launch-button { width: 100%; padding: 14px 18px; border-color: #d9a63b; background: #b27b1e; color: #080808; font-size: 15px; }
   #launch-button:disabled { opacity: .45; cursor: not-allowed; }
@@ -147,6 +151,15 @@
       <strong id="tu-name">No Title Update selected</strong>
       <input id="tu-file" type="file" accept=".0000000000205,.bin,application/octet-stream">
     </label>
+    <div class="performance-choice">
+      <label for="performance-profile"><span>03 / Graphics and performance</span></label>
+      <select id="performance-profile">
+        <option value="chromebook">Chromebook Ultra Low — recommended</option>
+        <option value="balanced">Low — better detail</option>
+        <option value="default">Default — least modified</option>
+      </select>
+      <small id="performance-hint">Shorter draw distance, fewer cars and pedestrians, smaller shadow maps, and a 30 FPS cap. This reduces workload but cannot add missing GPU features.</small>
+    </div>
     <p id="setup-status" role="status">Choose both files to enable the game. Keep this tab open while playing.</p>
     <button id="launch-button" type="button" disabled>Start GTA IV</button>
     <div class="setup-foot"><a href="check.html">Check browser compatibility</a> · Requires HTTPS, cross-origin isolation, WebGPU, and about 8 GB of free browser storage. ChromeOS and devices reporting 4 GB RAM or less get a reduced-performance profile automatically.</div>
@@ -311,20 +324,44 @@
   window.addEventListener('error', e => line('window error: ' + e.message, true));
   window.addEventListener('unhandledrejection', e => line('unhandled rejection: ' + (e.reason && e.reason.stack || e.reason), true));
 
-  // Low-memory profile for Chromebooks and devices reporting 4 GB RAM or less.
-  // The URL's ?arg= switches are appended later, so an advanced user can override
-  // an individual setting without editing this file.
+  // Conservative presets for weak GPUs. The Chromebook preset is deliberately
+  // more aggressive than the old automatic profile; all switches are existing
+  // game arguments already used by this build.
   const lowMemoryDevice = /CrOS/.test(navigator.userAgent) ||
     (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory > 0 && navigator.deviceMemory <= 4);
-  const devicePerformanceArgs = lowMemoryDevice ? [
-    '--gta4_draw_distance_scale=0.75',
-    '--gta4_dynamic_draw_distance=true',
-    '--gta4_dynamic_draw_distance_min=0.80',
-    '--ps5_population=0.5',
-    '--gta4_shadow_map_base_size=256',
-    '--gta4_force_highest_lod=false',
-    '--gta4_frame_limit=30',
-  ] : [];
+  window.gta4LowMemoryMode = lowMemoryDevice;
+  const performanceProfiles = {
+    chromebook: [
+      '--gta4_draw_distance_scale=0.50',
+      '--gta4_dynamic_draw_distance=true',
+      '--gta4_dynamic_draw_distance_min=0.80',
+      '--ps5_population=0.25',
+      '--gta4_shadow_map_base_size=128',
+      '--gta4_force_highest_lod=false',
+      '--gta4_frame_limit=30',
+    ],
+    balanced: [
+      '--gta4_draw_distance_scale=0.75',
+      '--gta4_dynamic_draw_distance=true',
+      '--gta4_dynamic_draw_distance_min=0.80',
+      '--ps5_population=0.5',
+      '--gta4_shadow_map_base_size=256',
+      '--gta4_force_highest_lod=false',
+      '--gta4_frame_limit=30',
+    ],
+    default: [],
+  };
+  const performanceProfileDescriptions = {
+    chromebook: 'Maximum performance mode: shorter draw distance, fewer cars and pedestrians, 128-pixel shadow maps, and a 30 FPS cap. Visual quality is reduced.',
+    balanced: 'Uses the previous low-memory settings: moderately shorter draw distance, fewer cars and pedestrians, 256-pixel shadow maps, and a 30 FPS cap.',
+    default: 'Removes the extra low-performance arguments. Choose this only if the other presets cause problems; it may use more memory and GPU time.',
+  };
+  const baseGameArguments = [
+    '--diagnostics=true', '--diagnostics_categories=logging',
+    '--gta4_shadow_distance_scale=1.0', '--gta4_reflection_resolution=original',
+  ];
+  const defaultPerformanceProfile = lowMemoryDevice ? 'chromebook' : 'default';
+  let activePerformanceProfile = defaultPerformanceProfile;
 
   var Module = {
     // SDL installs these pointer helpers only when they are missing. Its
@@ -341,9 +378,7 @@
     // (the console's shadow distance and reflection size, as the PS5 build and
     // the Xbox 360 have them, rather than the desktop defaults 2.0 / 1080p;
     // ?arg= values after them win)
-    arguments: ['--diagnostics=true', '--diagnostics_categories=logging',
-                '--gta4_shadow_distance_scale=1.0', '--gta4_reflection_resolution=original',
-                ...devicePerformanceArgs,
+    arguments: [...baseGameArguments, ...performanceProfiles[activePerformanceProfile],
                 ...new URLSearchParams(location.search).getAll('arg')],
     print: t => line(t, false),
     printErr: t => line(t, true),
@@ -358,7 +393,8 @@
       if (lowMemoryDevice && !Object.prototype.hasOwnProperty.call(ENV, 'GTA4_WEB_DEVICE_TIER')) {
         ENV.GTA4_WEB_DEVICE_TIER = 'low';
       }
-      if (lowMemoryDevice) line('Low-memory device profile enabled (30 FPS target, shorter draw distance, fewer cars and pedestrians).');
+      line('Performance preset: ' + activePerformanceProfile);
+      if (lowMemoryDevice) line('ChromeOS / low-memory mode detected; the game is using its low device tier.');
       line('HOME=' + ENV.HOME);
     }],
     onRuntimeInitialized: () => {
@@ -844,6 +880,21 @@
   const selectedGameFiles = { iso: null, tu8: null };
   const setupStatus = document.getElementById('setup-status');
   const launchButton = document.getElementById('launch-button');
+  const performanceSelect = document.getElementById('performance-profile');
+  const performanceHint = document.getElementById('performance-hint');
+  try {
+    const savedProfile = localStorage.getItem('gta4-performance-profile');
+    if (savedProfile && Object.prototype.hasOwnProperty.call(performanceProfiles, savedProfile)) {
+      activePerformanceProfile = savedProfile;
+    }
+  } catch (_) {}
+  performanceSelect.value = activePerformanceProfile;
+  performanceHint.textContent = performanceProfileDescriptions[activePerformanceProfile];
+  performanceSelect.addEventListener('change', () => {
+    activePerformanceProfile = performanceSelect.value;
+    performanceHint.textContent = performanceProfileDescriptions[activePerformanceProfile];
+    try { localStorage.setItem('gta4-performance-profile', activePerformanceProfile); } catch (_) {}
+  });
   const formatFileSize = bytes => bytes >= 1073741824
     ? (bytes / 1073741824).toFixed(2) + ' GB'
     : (bytes / 1048576).toFixed(1) + ' MB';
@@ -920,6 +971,9 @@
 
   launchButton.addEventListener('click', async () => {
     if (!selectedGameFiles.iso || !selectedGameFiles.tu8) return;
+    activePerformanceProfile = performanceSelect.value;
+    Module.arguments = [...baseGameArguments, ...performanceProfiles[activePerformanceProfile],
+                        ...new URLSearchParams(location.search).getAll('arg')];
     launchButton.disabled = true;
     setupStatus.textContent = 'Preparing secure browser access…';
     try {

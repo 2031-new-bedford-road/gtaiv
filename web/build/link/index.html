@@ -29,9 +29,9 @@
      how far along, and a note when it goes quiet - in the hub's condensed
      type (the PS5 hub's fonts and art, /app0), white on the art. */
   @font-face { font-family: 'Heros Condensed'; font-weight: 700;
-               src: url('/app0/fonts/texgyreheroscn-bold.otf') format('opentype'); }
+               src: url('app0/fonts/texgyreheroscn-bold.otf') format('opentype'); }
   @font-face { font-family: 'Heros Condensed'; font-weight: 400;
-               src: url('/app0/fonts/texgyreheroscn-regular.otf') format('opentype'); }
+               src: url('app0/fonts/texgyreheroscn-regular.otf') format('opentype'); }
   #loading { position: absolute; inset: 0; overflow: hidden; background: #000; pointer-events: none;
              font-family: 'Heros Condensed', 'Arial Narrow', sans-serif; container-type: size; }
   #loading[hidden] { display: none; }
@@ -43,7 +43,7 @@
                     background: linear-gradient(to top, rgba(0,0,0,.88) 0%, rgba(0,0,0,.35) 30%, rgba(0,0,0,0) 55%),
                                 radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%); }
   #loading .logo { position: absolute; left: 5%; top: 7%; width: 22%; aspect-ratio: 1400 / 1077;
-                   background: url('/app0/hub/logo.png') center / contain no-repeat;
+                   background: url('app0/hub/logo.png') center / contain no-repeat;
                    filter: drop-shadow(0 0.4cqh 1.2cqh rgba(0,0,0,.6)); }
   #loading .box { position: absolute; left: 5%; right: 5%; bottom: 7%; text-align: left; }
   #loading .title { display: none; }
@@ -88,7 +88,7 @@
 <canvas id="canvas" tabindex="-1"></canvas>
 <div id="fps" hidden></div>
 <div id="loading">
-  <div class="art" style="background-image: url('/app0/hub/hero.jpg')"></div>
+  <div class="art" style="background-image: url('app0/hub/hero.jpg')"></div>
   <div class="shade"></div>
   <div class="logo"></div>
   <div class="box">

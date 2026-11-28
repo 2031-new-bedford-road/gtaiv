@@ -149,7 +149,7 @@
     </label>
     <p id="setup-status" role="status">Choose both files to enable the game. Keep this tab open while playing.</p>
     <button id="launch-button" type="button" disabled>Start GTA IV</button>
-    <div class="setup-foot"><a href="check.html">Check browser compatibility</a> · Requires HTTPS, cross-origin isolation, WebGPU, and about 8 GB of free browser storage for the installed game.</div>
+    <div class="setup-foot"><a href="check.html">Check browser compatibility</a> · Requires HTTPS, cross-origin isolation, WebGPU, and about 8 GB of free browser storage. ChromeOS and devices reporting 4 GB RAM or less get a reduced-performance profile automatically.</div>
   </main>
 </div>
 
@@ -311,6 +311,21 @@
   window.addEventListener('error', e => line('window error: ' + e.message, true));
   window.addEventListener('unhandledrejection', e => line('unhandled rejection: ' + (e.reason && e.reason.stack || e.reason), true));
 
+  // Low-memory profile for Chromebooks and devices reporting 4 GB RAM or less.
+  // The URL's ?arg= switches are appended later, so an advanced user can override
+  // an individual setting without editing this file.
+  const lowMemoryDevice = /CrOS/.test(navigator.userAgent) ||
+    (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory > 0 && navigator.deviceMemory <= 4);
+  const devicePerformanceArgs = lowMemoryDevice ? [
+    '--gta4_draw_distance_scale=0.75',
+    '--gta4_dynamic_draw_distance=true',
+    '--gta4_dynamic_draw_distance_min=0.80',
+    '--ps5_population=0.5',
+    '--gta4_shadow_map_base_size=256',
+    '--gta4_force_highest_lod=false',
+    '--gta4_frame_limit=30',
+  ] : [];
+
   var Module = {
     // SDL installs these pointer helpers only when they are missing. Its
     // 64-bit version expects BigInt pointers, but Emscripten passes the audio
@@ -328,6 +343,7 @@
     // ?arg= values after them win)
     arguments: ['--diagnostics=true', '--diagnostics_categories=logging',
                 '--gta4_shadow_distance_scale=1.0', '--gta4_reflection_resolution=original',
+                ...devicePerformanceArgs,
                 ...new URLSearchParams(location.search).getAll('arg')],
     print: t => line(t, false),
     printErr: t => line(t, true),
@@ -339,6 +355,10 @@
         const at = pair.indexOf('=');
         if (at > 0) ENV[pair.slice(0, at)] = pair.slice(at + 1);
       }
+      if (lowMemoryDevice && !Object.prototype.hasOwnProperty.call(ENV, 'GTA4_WEB_DEVICE_TIER')) {
+        ENV.GTA4_WEB_DEVICE_TIER = 'low';
+      }
+      if (lowMemoryDevice) line('Low-memory device profile enabled (30 FPS target, shorter draw distance, fewer cars and pedestrians).');
       line('HOME=' + ENV.HOME);
     }],
     onRuntimeInitialized: () => {

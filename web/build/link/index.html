@@ -832,8 +832,11 @@
     const file = input.files && input.files[0];
     selectedGameFiles[kind] = file || null;
     label.textContent = file ? file.name + ' · ' + formatFileSize(file.size) : 'No file selected';
-    if (file && file.size !== expectedSize) {
-      setupStatus.textContent = displayName + ' size is different from the expected USA release size. It may still be the wrong edition or an incomplete file.';
+    const mismatches = [];
+    if (selectedGameFiles.iso && selectedGameFiles.iso.size !== 7835492352) mismatches.push('Disc image');
+    if (selectedGameFiles.tu8 && selectedGameFiles.tu8.size !== 3715072) mismatches.push('Title Update 8');
+    if (mismatches.length) {
+      setupStatus.textContent = mismatches.join(' and ') + ' size is different from the expected USA release size. It may be the wrong edition or an incomplete file.';
     } else if (selectedGameFiles.iso && selectedGameFiles.tu8) {
       setupStatus.textContent = 'Both files selected. They will be read locally by your browser and will not be sent to the website.';
     } else {

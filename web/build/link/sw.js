@@ -2,6 +2,7 @@
    ISO and Title Update bytes are requested from the open page in small ranges.
    Nothing is posted to the hosting provider or stored in the website's files. */
 const CHUNK_SIZE = 1 << 20;
+const FILE_SIZES = new Map();
 
 self.addEventListener("install", event => {
   event.waitUntil(self.skipWaiting());
@@ -9,6 +10,10 @@ self.addEventListener("install", event => {
 
 self.addEventListener("activate", event => {
   event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener("message", event => {
+  if (event.data && event.data.type === "GTA4_FILES_CHANGED") FILE_SIZES.clear();
 });
 
 self.addEventListener("fetch", event => {
@@ -142,9 +147,13 @@ function parseByteRange(header, size) {
 
 async function serveLocalFile(event, fileKey) {
   try {
-    const info = await askPageForBytes(event, fileKey, null, null);
-    const size = info.size;
-    if (!Number.isSafeInteger(size) || size <= 0) throw new Error("The selected file is empty or unavailable.");
+    let size = FILE_SIZES.get(fileKey);
+    if (!size) {
+      const info = await askPageForBytes(event, fileKey, null, null);
+      size = info.size;
+      if (!Number.isSafeInteger(size) || size <= 0) throw new Error("The selected file is empty or unavailable.");
+      FILE_SIZES.set(fileKey, size);
+    }
 
     const headers = commonHeaders("application/octet-stream");
     headers["Content-Length"] = String(size);

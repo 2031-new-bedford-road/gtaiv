@@ -1,27 +1,43 @@
 # Cloudflare Pages deployment
 
-This repository's browser build is in `web/build/link/`.
+The built browser runtime lives in web/build/link/. Cloudflare Pages needs a prepared output folder because the game also uses the hub artwork/fonts and the small disc-reading key stored elsewhere in this repository.
 
-## Deploy the static frontend
+## Prepare the site on Windows
 
-1. In Cloudflare, create a Pages project connected to this GitHub repository.
-2. Set the production branch to the repository's default branch.
-3. Set the build command to blank (there is no frontend build step).
-4. Set the build output directory to `web/build/link`.
-5. Deploy. The `_headers` file in that directory supplies the COOP/COEP/CORP headers needed by the shared-memory WebAssembly build.
+1. Download or clone this repository.
+2. Double-click scripts/build-cloudflare.bat.
+3. It creates cloudflare-dist/ at the repository root.
+4. Upload the contents of cloudflare-dist to a Cloudflare Pages project using Direct Upload.
 
-## Important: static hosting is not enough to launch the game
+The packaging script copies the browser runtime, /app0/hub/, /app0/fonts/, the _headers file, and /iso/aes_key. It does not copy any game disc image or Title Update.
 
-The current game build is **not a self-contained static website**. Its runtime expects the local launcher/server to provide:
+## Or connect the repository to Cloudflare Pages
 
-- `/iso/gta4.iso` — the user's own Xbox 360 disc image, served with HTTP byte-range support
-- `/iso/tu8` — the user's own Title Update 8 file
-- `/iso/aes_key` — the local key file
-- `/app0/hub/*` and `/app0/fonts/*` — assets from the repository's `ps5/` directory
-- `/host/list/install` and `/host/file/install/*` — local installed-game files
+Use the repository root as the project root, set the build command to:
 
-GitHub Pages and Cloudflare Pages static hosting cannot provide these local filesystem routes. The existing `play.py` + `web/scripts/serve.py` workflow remains the supported way to play: put the game files in `game-files/` and run `Play GTA IV` / `python play.py`. Keep the launcher running while playing.
+~~~sh
+bash scripts/build-cloudflare.sh
+~~~
 
-**Do not upload the disc image or update to this public repository.** The disc image is several gigabytes; publishing it would expose your copy and can create repository/hosting limits and rights issues.
+Set the build output directory to:
 
-A public homepage that accepts browser file selections and launches the game still needs a separate, tested local-file bridge. This deployment config deliberately does not pretend that a static upload form can replace that server.
+~~~text
+cloudflare-dist
+~~~
+
+Use the default production branch. The build script prepares the same folder as the Windows batch file.
+
+## Playing the game
+
+Open the deployed site over its Cloudflare HTTPS URL. Select your own Xbox 360 GTA IV USA ISO and Title Update 8 file, then choose **Start GTA IV**.
+
+The browser reads the selected files locally in small byte ranges through sw.js. The ISO and Title Update are not uploaded to Cloudflare, sent to a server, or copied into the site's deployment. Keep the game tab open while playing; after refreshing or reopening the site, select both files again.
+
+The game installs data into the browser's origin storage. Allow about 8 GB of free browser storage for the install, in addition to the space used by the original files on your computer. Visit check.html first to check WebGPU, shared WebAssembly memory, cross-origin isolation, and available storage.
+
+## Important
+
+- Do not place your ISO or Title Update in cloudflare-dist, the Git repository, or a public release.
+- This setup expects the matching USA Xbox 360 disc image and Title Update 8. Files with unexpected sizes may be the wrong edition or incomplete.
+- The site must be served from the Cloudflare Pages project root because the game runtime uses /iso/... routes.
+- This browser-only file bridge replaces the local server's disc and update routes. The optional /host/list/install folder import is not provided by the static site.
